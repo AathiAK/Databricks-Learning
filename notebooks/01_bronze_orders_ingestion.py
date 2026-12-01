@@ -106,17 +106,42 @@ display(clean_df)
 
 
 ### Cell 6 — Create the schema and write the Bronze Delta table
-spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
+# spark.sql(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
 
+# (
+#     clean_df.write
+#     .format("delta")
+#     .mode("overwrite")
+#     .option("overwriteSchema", "true")
+#     .saveAsTable(TARGET_TABLE)
+# )
+
+# print(f"Successfully written to {TARGET_TABLE}")
+from pyspark.sql import functions as F
+
+# Create Bronze schema
+spark.sql(
+    f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}"
+)
+
+# Preserve all source records without cleaning
+raw_bronze_df = (
+    source_df
+    .withColumn("source_system", F.lit("shopsphere"))
+    .withColumn("source_file", F.lit("sample_orders"))
+    .withColumn("ingested_at", F.current_timestamp())
+)
+
+# Write raw records to Bronze Delta
 (
-    clean_df.write
+    raw_bronze_df.write
     .format("delta")
     .mode("overwrite")
     .option("overwriteSchema", "true")
     .saveAsTable(TARGET_TABLE)
 )
 
-print(f"Successfully written to {TARGET_TABLE}")
+print(f"Raw data successfully loaded into {TARGET_TABLE}")
 
 
 ### Cell 7 — Validate the Delta table
@@ -126,21 +151,28 @@ print("Bronze table:", TARGET_TABLE)
 print("Bronze record count:", bronze_df.count())
 
 display(
-    bronze_df
-    .select(
-        "order_id",
-        "customer_id",
-        "product_id",
-        "quantity",
-        "unit_price",
-        "total_amount",
-        "order_status",
-        "ingested_at"
-    )
-    .orderBy("order_id")
+    bronze_df.orderBy("order_id")
 )
 
+### Cell 8 — Data Quality Validation
+source_count = source_df.count()
+invalid_count = invalid_df.count()
+clean_count = clean_df.count()
+bronze_count = bronze_df.count()
 
+print("========== DATA QUALITY REPORT ==========")
+
+print(f"Source Records  : {source_count}")
+print(f"Invalid Records : {invalid_count}")
+print(f"Clean Records   : {clean_count}")
+print(f"Bronze Records  : {bronze_count}")
+
+assert source_count == 7
+assert invalid_count == 1
+assert clean_count == 5
+assert bronze_count == 7
+
+print("\nAll validations passed!")
 
 # ShopSphere Git integration validation
 print("My second notebook modification")
